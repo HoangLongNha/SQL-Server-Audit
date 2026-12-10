@@ -1,0 +1,19 @@
+# Cau hinh va thong tin rieng cua may
+.env
+.env.*
+!.env.example
+*.local.sql
+*.local.json
+
+# Tep audit goc va ban sao luu database
+*.sqlaudit
+*.bak
+*.mdf
+*.ndf
+*.ldf
+
+# Tep tam cua he dieu hanh va trinh soan thao
+Thumbs.db
+.DS_Store
+*.tmp
+*.swp
