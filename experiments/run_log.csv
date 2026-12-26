@@ -1,1 +1,1 @@
-run_id,config,phase,step,account,started_at_utc,finished_at_utc,expected_result,actual_result,evidence_path,notes
+run_id,phase,config,iteration,step,command_tag,started_at_utc,ended_at_utc,session_id,login_name,expected_client_result,actual_client_result,error_number,error_message,observed_price,affected_rows,evidence_path

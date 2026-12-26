@@ -1,0 +1,5 @@
+run_id,phase,config,iteration,step,command_tag,started_at_utc,ended_at_utc,session_id,login_name,expected_client_result,actual_client_result,error_number,error_message,observed_price,affected_rows,evidence_path
+SAMPLE,pilot,A,001,T1,/* SEM11|pilot|SAMPLE|A|001|T1 */,2026-01-01T00:00:01.000Z,2026-01-01T00:00:02.000Z,61,QuanLy,read_100000,read_100000,,,100000,,
+SAMPLE,pilot,A,001,T2,/* SEM11|pilot|SAMPLE|A|001|T2 */,2026-01-01T00:00:03.000Z,2026-01-01T00:00:04.000Z,61,QuanLy,updated_1,updated_1,,,,1,
+SAMPLE,pilot,A,001,T3,/* SEM11|pilot|SAMPLE|A|001|T3 */,2026-01-01T00:00:05.000Z,2026-01-01T00:00:06.000Z,62,NhanVien,read_120000,read_120000,,,120000,,
+SAMPLE,pilot,A,001,T4,/* SEM11|pilot|SAMPLE|A|001|T4 */,2026-01-01T00:00:07.000Z,2026-01-01T00:00:08.000Z,62,NhanVien,denied_229,denied_229,229,"SAMPLE - UPDATE denied, dbo.SanPham",120000,,SAMPLE/anh_T4_minh_hoa.png
