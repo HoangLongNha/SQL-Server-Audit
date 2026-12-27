@@ -16,7 +16,7 @@ Phụ trách: **VT2 (Quốc)** · Phạm vi: **Task `2.1`, `2.1b`, `2.2`, `2.3`,
 
 ## 2. Thứ tự chạy lại từ đầu
 
-Dùng `sqlcmd` (cờ `-I` bật `QUOTED_IDENTIFIER ON`, `-b` dừng khi có lỗi, `-f 65001` đọc/ghi UTF-8) hoặc mở trực tiếp bằng SSMS dưới quyền tài khoản bảo trì:
+Khuyến nghị dùng `sqlcmd` (cờ `-I` bật `QUOTED_IDENTIFIER ON`, `-b` **dừng ngay khi có lỗi**, `-f 65001` đọc/ghi UTF-8). Nếu chạy trực tiếp trong SSMS, hãy bật **Query → SQLCMD Mode** (hoặc thêm `:on error exit` ở đầu phiên). Mọi batch ghi DDL, seed, reset và kiểm tra ràng buộc trong cả 4 script đều tự kiểm `IF DB_NAME() <> N'SupermarketAuditDB' THROW ...` để tuyệt đối không tạo bảng hay ghi dữ liệu nhầm vào `master`.
 
 ```powershell
 $sqlcmd = 'C:\Program Files\Microsoft SQL Server\Client SDK\ODBC\170\Tools\Binn\SQLCMD.EXE'

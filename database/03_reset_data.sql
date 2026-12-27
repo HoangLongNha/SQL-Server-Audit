@@ -13,7 +13,9 @@ SET NOCOUNT ON;
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
 SET XACT_ABORT ON;
-GO
+
+IF DB_NAME() <> N'SupermarketAuditDB'
+    THROW 50030, N'Lỗi bảo vệ: phiên hiện không ở SupermarketAuditDB; dừng reset dữ liệu.', 1;
 
 SELECT
     ORIGINAL_LOGIN() AS MaintenanceOriginalLogin,

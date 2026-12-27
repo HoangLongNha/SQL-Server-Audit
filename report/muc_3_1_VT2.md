@@ -12,7 +12,7 @@
 | Tài khoản bảo trì | Windows Authentication (`dbo`, ẩn định danh cá nhân) | Tách riêng khỏi hai tài khoản thử `QuanLy` / `NhanVien` |
 | Công cụ thực thi | `sqlcmd` (ODBC 17, cờ `-I -b -f 65001`) / SSMS | UTF-8, dừng ngay khi gặp lỗi |
 
-**Giới hạn môi trường lab:** SQL Server Express giới hạn tài nguyên bộ nhớ trên mỗi instance; để tránh treo cấp phát bộ nhớ (`RESOURCE_SEMAPHORE`) khi nối khóa ngoại nạp 100.000 hóa đơn, script `02_seed_data.sql` chia thành **10 lô × 10.000 dòng** và dùng gợi ý `OPTION (MAXDOP 1, LOOP JOIN)`. Nhờ đó lần nạp lạnh hoàn tất trong `13.417 ms` (`~13,4 s`) và lần dựng lại trong bộ đệm ấm chỉ mất `1.640 ms` (`~1,6 s`).
+**Giới hạn môi trường lab:** SQL Server Express giới hạn tài nguyên bộ nhớ trên mỗi instance; để tránh treo cấp phát bộ nhớ (`RESOURCE_SEMAPHORE`) khi nối khóa ngoại nạp 100.000 hóa đơn, script `02_seed_data.sql` chia thành **10 lô × 10.000 dòng** và dùng gợi ý `OPTION (MAXDOP 1, LOOP JOIN)` đặt chung trong **một transaction nguyên tử** (`SET XACT_ABORT ON`, bao trọn bước xóa dữ liệu cũ, nạp và kiểm tra số dòng trước khi `COMMIT`). Nhờ đó lần nạp lạnh hoàn tất trong `27.431 ms` (`~27,4 s`) và lần dựng lại trong bộ đệm ấm mất `3.548 ms` (`~3,5 s`).
 
 ## 3.1.2. Lược đồ ba bảng và dòng dữ liệu mẫu
 
@@ -26,7 +26,7 @@ CSDL `SupermarketAuditDB` gồm 3 bảng trong schema `dbo`, giữ đúng mô h�
 
 - **Dòng mẫu cho kịch bản T1–T4:** `(MaSP = 1, TenSP = N'Sản phẩm thử nghiệm', Gia = 100000.00, TonKho = 100)`. Dòng này được tính vào tổng `5.000` sản phẩm.
 - **`HoaDon.DonGia`** lưu đơn giá tại thời điểm lập hóa đơn; toàn bộ thao tác T1–T4 chỉ đọc/sửa giá hiện hành trên **`dbo.SanPham.Gia`** của `MaSP = 1`.
-- **Kiểm chứng ràng buộc:** Script `database/verify_constraints.sql` đã xác nhận chèn hợp lệ thành công và cả **6/6 ràng buộc** (`2 FK + 4 CHECK`) đều từ chối dữ liệu vi phạm với mã lỗi SQL **`547`** (xem [VT2_01_ddl_constraints.log](../results/evidence/VT2_01_ddl_constraints.log)). Toàn bộ bảng sau nạp cũng vượt qua `DBCC CHECKCONSTRAINTS WITH ALL_CONSTRAINTS` không có vi phạm.
+- **Kiểm chứng ràng buộc:** Script `database/verify_constraints.sql` đã xác nhận chèn hợp lệ thành công (trong transaction tự rollback) và cả **6/6 ràng buộc** (`2 FK + 4 CHECK`) đều từ chối dữ liệu vi phạm với mã lỗi SQL **`547` nêu đúng tên ràng buộc** (dữ liệu nền đặt ngoài `TRY`, tự rollback sạch và `THROW` lỗi khác 0 nếu sai kỳ vọng; xem [VT2_01_ddl_constraints.log](../results/evidence/VT2_01_ddl_constraints.log)). Cả 4 script VT2 đều có chốt kiểm tra `IF DB_NAME() <> N'SupermarketAuditDB' THROW ...` để chặn chạy nhầm vào `master`. Toàn bộ bảng sau nạp cũng vượt qua `DBCC CHECKCONSTRAINTS WITH ALL_CONSTRAINTS` không có vi phạm.
 
 ## 3.1.3. Nguồn dữ liệu, phương pháp sinh xác định và lý do quy mô
 
