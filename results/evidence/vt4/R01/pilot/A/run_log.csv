@@ -1,0 +1,5 @@
+run_id,phase,config,iteration,step,command_tag,started_at_utc,ended_at_utc,session_id,login_name,expected_client_result,actual_client_result,error_number,error_message,observed_price,affected_rows,evidence_path
+R01,pilot,A,001,T1,SEM11|pilot|R01|A|001|T1,2026-12-27T04:10:49.3924707Z,2026-12-27T04:11:21.2724824Z,86,QuanLy,read_100000,read_100000,,,100000.00,,pilot_A_observations.md#T1
+R01,pilot,A,001,T2,SEM11|pilot|R01|A|001|T2,2026-12-27T04:12:42.1714771Z,2026-12-27T04:12:42.2225552Z,86,QuanLy,updated_1,updated_1,,,,1,pilot_A_observations.md#T2
+R01,pilot,A,001,T3,SEM11|pilot|R01|A|001|T3,2026-12-27T04:17:47.0296428Z,2026-12-27T04:19:55.7328144Z,88,NhanVien,read_120000,read_120000,,,120000.00,,pilot_A_observations.md#T3
+R01,pilot,A,001,T4,SEM11|pilot|R01|A|001|T4,2026-12-27T04:23:28.4021967Z,2026-12-27T04:23:45.5031715Z,88,NhanVien,denied_229,denied_229,229,"The UPDATE permission was denied on the object 'SanPham', database 'SupermarketAuditDB', schema 'dbo'.",120000.00,,pilot_A_observations.md#T4
