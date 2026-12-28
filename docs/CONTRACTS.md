@@ -1,56 +1,45 @@
 # Hợp đồng dữ liệu và bàn giao
 
-Trạng thái: khung ban đầu. Nhóm cần chốt tên đối tượng, tài khoản, workload và khác biệt giữa cấu hình A/B trước pilot.
+Đề cương đã duyệt theo xác nhận của VT1. VT2–VT4 điền thông tin môi trường thực tế và xác nhận phần của mình trước pilot. Quy ước chi tiết theo [Shared Contracts](https://app.notion.com/p/4329cc1ed39081498d35c8877bd4b3f1).
 
-## Các mục cần thống nhất
+## Môi trường và lược đồ
 
-| Mục | Nội dung cần chốt | Phụ trách |
-| --- | --- | --- |
-| Database và dữ liệu mẫu | Tên database/schema/bảng, khóa, số dòng, trạng thái sau reset | VT2 |
-| User và role | Tài khoản cho từng thao tác, quyền cho phép/từ chối, tài khoản bảo trì | VT3 |
-| Audit A/B | Tên audit/specification, phạm vi thu thập, đường dẫn, điều kiện kết thúc | VT4 |
-| Workload | Danh sách step, thao tác, tài khoản và kết quả mong đợi | VT1 và VT3 |
-| Đối chiếu sự kiện | Cách gắn sự kiện với run/step, quy tắc đếm và xử lý sự kiện thừa | VT1 và VT4 |
+| Thành phần | Quy ước |
+| --- | --- |
+| SQL Server | SQL Server 2022 Developer (16.x) dự kiến, dùng SSMS và T-SQL. Bàn giao instance, build, edition, phiên bản SSMS và định danh bảo trì thực tế. |
+| CSDL/bảng thử | `SupermarketAuditDB`, `dbo.SanPham` |
+| Sản phẩm mẫu | `(1, N'Sản phẩm thử nghiệm', 100000.00, 100)` |
+| Lược đồ | `SanPham(MaSP, TenSP, Gia, TonKho)`, `KhachHang(MaKH, TenKH)`, `HoaDon(MaHD, MaKH, MaSP, ThoiDiemUtc, SoLuong, DonGia)`. Kiểu dữ liệu và ràng buộc ở [đề cương](../report/DE_CUONG.md). |
+| Hai tài khoản thử | SQL Login và user cùng tên `QuanLy`, `NhanVien`; xác nhận Mixed Mode, dùng kết nối thật riêng. |
+| Quyền | `rl_QuanLy` được `SELECT` và `UPDATE`; `rl_NhanVien` được `SELECT` và bị `DENY UPDATE` trên bảng. Hai login thử không dùng quyền rộng và `NhanVien` không được cấp UPDATE ở cấp cột. |
+| Bảo trì | Dùng kết nối quản trị thứ ba để reset và đọc xác minh giá, ngoài phạm vi hai user trong Audit. |
+| Audit A | `Audit_Update` → `Spec_Update_SanPham`; `UPDATE` trên `dbo.SanPham` cho hai user thử. |
+| Audit B | `Audit_SelectUpdate` → `Spec_SelectUpdate_SanPham`; `SELECT` và `UPDATE` trên cùng bảng cho hai user thử. |
+| Thiết lập chung | Đích `FILE`, `QUEUE_DELAY = 1000`, `MAXSIZE = 64 MB`, `MAX_ROLLOVER_FILES = UNLIMITED`, `RESERVE_DISK_SPACE = OFF`, `ON_FAILURE = FAIL_OPERATION`. Tách bốn thư mục pilot/formal × A/B. |
 
-## Khóa đối chiếu
+VT4 xác minh nơi ghi/đọc tệp trên máy chủ và định danh dịch vụ của Database Engine. Không lưu thông tin đăng nhập trong repo. VT2 ghi số dòng thực tế và phương pháp sinh dữ liệu trong mục 3.1. Bảng kỳ vọng đầy đủ T1–T4 nằm ở [đề cương](../report/DE_CUONG.md).
 
-- `run_id`: mã vòng, ví dụ `R01`; cùng vòng so sánh A/B dùng cùng mã.
-- `config`: `A` hoặc `B`.
-- `step`: mã thao tác thống nhất giữa workload, sổ chạy và kết quả.
-- Thời điểm có hậu tố `_utc` dùng ISO 8601 UTC, ví dụ `2026-12-10T12:00:00Z`.
+## Sổ chạy VT3
 
-Quy ước run/step là đề xuất cho khung repo; nhóm xác nhận trước pilot. Nếu chạy lại, dùng mã vòng mới để tránh trộn dữ liệu.
+```csv
+run_id,phase,config,iteration,step,command_tag,started_at_utc,ended_at_utc,session_id,login_name,expected_client_result,actual_client_result,error_number,error_message,observed_price,affected_rows,evidence_path
+```
+
+- Sổ UTF-8, dùng dấu phẩy và trích dẫn các trường chứa dấu phẩy, dấu nháy kép hoặc xuống dòng theo quy ước CSV. `phase` là `pilot` hoặc `formal`. A và B của một cặp dùng cùng `run_id` và số vòng, một dòng mỗi `run_id/phase/config/iteration/step`.
+- `iteration` bắt đầu tại `001`. Đặt tag ở đầu batch theo mẫu `/* SEM11|formal|R01|A|007|T4 */`. Ghi SQL Login và `@@SPID` của kết nối đã chạy bước đó.
+- Mốc bắt đầu và kết thúc là ISO 8601 UTC có hậu tố `Z`. Dùng đồng hồ nhất quán với máy chủ cho cả hai mốc. T4 cần lưu lỗi phía nhân viên và giá do kết nối bảo trì xác minh sau thao tác.
+- Sổ và manifest phải ghi rõ lượt, cấu hình và bằng chứng. Lượt thử lại tách đường dẫn và mã lượt để dữ liệu có thể truy ngược.
 
 ## CSV kết quả
-
-`results/audit_summary.csv` giữ đúng tiêu đề theo Notion:
 
 ```csv
 run_id,config,step,expected_matches,matched_events,unmatched_events,notes
 ```
 
-`expected_matches` là số sự kiện mong đợi theo quy tắc đã chốt; `matched_events` là số khớp; `unmatched_events` là số không khớp cần giải thích trong `notes`. Nhóm cần xác định phạm vi lọc và cách đếm trước khi điền số.
-
-`results/storage_comparison.csv` giữ đúng tiêu đề theo Notion:
+Trong `results/audit_summary.csv`, `expected_matches` là số sự kiện chính suy từ phạm vi và số vòng. `matched_events` đếm sự kiện ghép được với đúng một bước, gồm cả sự kiện có kết quả quyền khác dự kiến và được cảnh báo trong `notes`. `unmatched_events` đếm các sự kiện liên quan chưa ghép được nhưng quy được về cửa sổ của một bước duy nhất. Truy vấn xuất riêng các sự kiện chưa quy được về bước trong tổng lượt. Bước thiếu sự kiện được ghi ở `notes`.
 
 ```csv
 run_id,config,file_name,bytes,finalized_at_utc
 ```
 
-Mỗi tệp audit có một dòng. `file_name` ghi đường dẫn đọc thực tế khi tệp nằm ngoài repo; `bytes` là số byte sau khi chốt tệp, `finalized_at_utc` là thời điểm chốt.
-
-## Sổ chạy
-
-Tiêu đề đề xuất cho `experiments/run_log.csv`:
-
-```csv
-run_id,config,phase,step,account,started_at_utc,finished_at_utc,expected_result,actual_result,evidence_path,notes
-```
-
-`phase` là `pilot` hoặc `formal`; `account` là tài khoản thực thi; `evidence_path` là đường dẫn bằng chứng. Không ghi mật khẩu. Trường chứa dấu phẩy, dấu nháy kép hoặc xuống dòng phải được trích dẫn đúng quy tắc CSV.
-
-## Bằng chứng và báo cáo
-
-Tên bằng chứng gồm vòng, cấu hình, bước và thao tác, ví dụ `R01_A_007_T4_error.png`. Báo cáo dẫn đường dẫn bằng chứng và khóa `run_id/config/step` tương ứng.
-
-VT3 bàn giao sổ chạy; VT4 bàn giao tệp, đường dẫn đọc và số byte; VT1 ghép kết quả. Người review đối chiếu các khóa này trước khi chấp nhận.
+Trong `results/storage_comparison.csv`, VT4 ghi mỗi tệp formal đã đóng một dòng. `file_name` là đường dẫn đọc thực tế trên máy SQL Server. `bytes` là số byte của tệp sau khi dừng. Giữ manifest pilot riêng để tránh lẫn với lượt chính thức.

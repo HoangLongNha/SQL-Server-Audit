@@ -1,42 +1,25 @@
 # Quy trình thử nghiệm
 
-Trạng thái: khung chờ nhóm chốt cấu hình và workload. Thứ tự: pilot → formal A → formal B.
+Đề cương đã duyệt theo xác nhận của VT1. Mỗi cấu hình chạy một vòng pilot. Formal đề xuất 100 vòng/cấu hình theo Notion. Dùng số vòng nhóm đã xác nhận khi thực thi và ghi cùng số cho A/B. Phép thử chỉ thay đổi phạm vi Audit. [Experiment Protocol](https://app.notion.com/p/4329cc1ed39081629f9ce25f597ac0d1)
 
-## Trước pilot
+## Chuẩn bị và pilot
 
-- Điền môi trường, cách kết nối và tham số trong README.
-- Chốt các mục trong [CONTRACTS.md](CONTRACTS.md).
-- Hoàn thiện script tạo database, seed, reset, user/role và kiểm quyền.
-- Chốt cùng một danh sách thao tác cho A/B, gồm tài khoản, đầu vào và kết quả mong đợi ở từng step.
-- Xác nhận nơi ghi/đọc audit và nơi lưu bằng chứng.
+1. VT2 dựng dữ liệu và thử reset giá `MaSP = 1` về 100000.00. VT3 xác minh quyền từ hai kết nối thật. VT4 kiểm thư mục và trạng thái Audit. Ghi môi trường theo [CONTRACTS.md](CONTRACTS.md).
+2. VT4 bật A ở thư mục pilot. VT3 reset và chạy T1–T4 theo thứ tự, autocommit, với `WHERE MaSP = 1`. Lưu UTC, SPID, kết quả và lỗi. Kết nối bảo trì đọc lại giá sau T4.
+3. VT4 dừng A, giữ tệp đã đóng và bàn giao mẫu T4 cùng lỗi/sổ. VT1 rà khớp bản ghi. Lặp một vòng cho B ở thư mục riêng, kiểm riêng hai lượt `SELECT` và thao tác bảo trì nằm ngoài phạm vi.
+4. Chỉ chạy formal khi đã đối chiếu được T4 trong pilot và kiểm được việc tách dữ liệu pilot khỏi formal.
 
-## Pilot
+## Thu formal A và B
 
-1. Tạo và seed database; tạo user/role, cấp quyền và kiểm quyền.
-2. Chạy thử cấu hình A rồi B với workload tương ứng và cùng dữ liệu ban đầu.
-3. Ghi sổ chạy, kiểm tài khoản thực thi và thử đọc tệp audit.
-4. Kiểm cách đối chiếu run/step, quy tắc đếm và cách đo byte sau khi chốt tệp.
-5. Sửa các lỗi phát hiện trước khi chạy formal; ghi rõ `phase=pilot` để tách kết quả.
+1. Giữ cùng instance, build, dữ liệu, quyền, số vòng, câu lệnh, thứ tự và tùy chọn FILE. Cấp cùng `run_id` cho cặp A/B. Tắt cả hai cấu hình khi chuẩn bị và kiểm thư mục formal sạch.
+2. Bật riêng A. VT3 lặp N vòng, reset từ kết nối bảo trì trước mỗi vòng, chạy bốn lệnh tuần tự, lưu sổ và giá sau T4. Giữ lỗi quyền T4 làm bằng chứng. Lỗi bất ngờ phải được ghi và rà soát trước khi dùng lượt đó.
+3. VT4 dừng A, kiểm tệp đọc được, đo dung lượng sau khi chốt và bàn giao tệp, UTC, số byte. Xác nhận A đã đóng trước khi bật B. Lặp đúng quy trình cho B.
+4. Với lượt chạy lại, lưu sự cố riêng và dùng thư mục mới. Chỉ dùng cặp formal có cùng điều kiện và đủ `4N` dòng sổ cho mỗi cấu hình.
 
-## Formal A
+## Ghép và đếm
 
-1. Cấp `run_id`, reset dữ liệu bằng tài khoản bảo trì và kiểm trạng thái ban đầu.
-2. Bật cấu hình A qua `audit/01_audit_A.sql`.
-3. Chạy `experiments/run_A.sql` với các kết nối đúng tài khoản; ghi từng step vào sổ chạy.
-4. Tắt audit qua `audit/03_disable_audit.sql` và xác nhận tệp đã chốt.
-5. VT4 ghi đường dẫn, số byte và thời điểm chốt; lưu bằng chứng.
-
-## Formal B
-
-1. Reset về cùng trạng thái ban đầu, giữ cùng môi trường và bộ thao tác.
-2. Bật cấu hình B qua `audit/02_audit_B.sql`; xác nhận cấu hình A đã tắt.
-3. Chạy `experiments/run_B.sql` với cùng thứ tự, đầu vào và tài khoản như A.
-4. Tắt audit, xác nhận tệp đã chốt và bàn giao thông tin như vòng A.
-
-## Đối chiếu và review
-
-1. Đọc tệp bằng `experiments/analyze_audit.sql` và áp dụng quy tắc ghép đã chốt.
-2. Cập nhật hai CSV trong `results/`; ghi giải thích cho các sự kiện không khớp.
-3. VT1 ghép kết quả theo `run_id`, dẫn bằng chứng trong báo cáo.
-4. Dán URL PR và bằng chứng vào task, chuyển **Chờ review**.
-5. Reviewer tái hiện phần có thể chạy lại và kiểm tiêu chí **Xong khi** trước khi chuyển **Xong**.
+1. VT1 chạy [analyze_audit.sql](../experiments/analyze_audit.sql) cho từng cấu hình formal. Đọc đúng danh sách tệp, giữ bản ghi trong khoảng UTC của lượt, lọc đối tượng và tài khoản thử. Gộp phân đoạn theo `sequence_group_id` và `sequence_number`.
+2. Ghép tag với SPID, UTC, principal, đối tượng và hành động. Khi câu lệnh không có tag, dùng các trường còn lại trong cửa sổ UTC của thao tác. Nhiều ứng viên ưu tiên ngang nhau thì để chưa xác định. Kiểm kết quả quyền và kết quả thực thi riêng.
+3. Sổ phải giúp tìm lại một T4 bằng lỗi phía nhân viên, giá xác minh, `file_name` và `audit_file_offset`. Kết quả quyền `succeeded=0` không tự cung cấp giá sau thử. [SQL Server Audit Records](https://learn.microsoft.com/en-us/sql/relational-databases/security/auditing/sql-server-audit-records?view=sql-server-ver16)
+4. Báo cáo riêng số dòng Audit đọc được, sự kiện đã ghép, chưa ghép và số không gán được bước. Sự kiện kỳ vọng là `2N` cho A và `4N` cho B. Giải thích theo bằng chứng từng trường hợp thiếu, thừa hoặc mơ hồ.
+5. VT4 lấy thuộc tính `Length` của mỗi tệp đã đóng (byte). VT1 cộng byte theo cấu hình, kiểm số tệp và tính `B − A`, `(B − A) / A × 100%` nếu A lớn hơn 0. Không gộp số pilot vào formal.
