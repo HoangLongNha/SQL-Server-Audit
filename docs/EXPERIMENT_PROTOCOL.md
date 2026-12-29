@@ -11,6 +11,8 @@
 
 ## Thu formal A và B
 
+Các lệnh bật, dừng, kiểm đọc và lập manifest nằm trong [hướng dẫn VT4](FORMAL_READINESS.md).
+
 1. Giữ cùng instance, build, dữ liệu, quyền, số vòng, câu lệnh, thứ tự và tùy chọn FILE. Cấp cùng `run_id` cho cặp A/B. Tắt cả hai cấu hình khi chuẩn bị và kiểm thư mục formal sạch.
 2. Bật riêng A. VT3 lặp N vòng, reset từ kết nối bảo trì trước mỗi vòng, chạy bốn lệnh tuần tự, lưu sổ và giá sau T4. Giữ lỗi quyền T4 làm bằng chứng. Lỗi bất ngờ phải được ghi và rà soát trước khi dùng lượt đó.
 3. VT4 dừng A, kiểm tệp đọc được, đo dung lượng sau khi chốt và bàn giao tệp, UTC, số byte. Xác nhận A đã đóng trước khi bật B. Lặp đúng quy trình cho B.

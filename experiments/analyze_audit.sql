@@ -4,6 +4,7 @@ SET XACT_ABORT ON;
 
 DECLARE @RunId varchar(40) = 'R01', @Phase varchar(6) = 'pilot',
         @Config char(1) = 'A', @Rounds int = 1, @RunLogPath nvarchar(4000) = NULL;
+DECLARE @AllowPilotBoundedStart bit = 0; -- Pilot B 1 vòng có sổ lịch sử thiếu mốc bắt đầu T4.
 DECLARE @Files table (file_name nvarchar(260) PRIMARY KEY);
 -- INSERT @Files VALUES (N'C:\SQLAudit\R01\pilot\A\Audit_Update_....sqlaudit');
 -- Dùng danh sách tệp đã đóng của đúng phase/config; mỗi tệp một dòng.
@@ -12,6 +13,8 @@ IF @RunLogPath IS NULL OR @RunId IS NULL OR @RunId = ''
     OR @Phase IS NULL OR @Phase NOT IN ('pilot', 'formal')
     OR @Config IS NULL OR @Config NOT IN ('A', 'B')
     OR @Rounds IS NULL OR @Rounds NOT BETWEEN 1 AND 999
+    OR @AllowPilotBoundedStart IS NULL
+    OR (@AllowPilotBoundedStart = 1 AND (@Phase <> 'pilot' OR @Config <> 'B' OR @Rounds <> 1))
     OR NOT EXISTS (SELECT 1 FROM @Files)
     OR EXISTS (SELECT 1 FROM @Files WHERE file_name LIKE N'%*%' OR file_name NOT LIKE N'%.sqlaudit')
     THROW 50001, N'Điền run, phase, cấu hình, số vòng, đường dẫn sổ và danh sách tệp Audit.', 1;
@@ -50,6 +53,8 @@ SELECT n.iteration * 10 + w.step_order AS step_id, n.iteration, r.step, r.comman
        CASE WHEN RIGHT(r.ended_at_utc, 1) = N'Z'
             THEN CONVERT(datetime2(7), TRY_CONVERT(datetimeoffset(7), r.ended_at_utc, 127))
        END AS ended_at_utc,
+       CASE WHEN COALESCE(DATALENGTH(r.started_at_utc), 0) = 0 THEN 1 ELSE 0 END AS start_is_missing,
+       CAST(NULL AS datetime2(7)) AS match_start_utc,
        r.expected_client_result, r.actual_client_result, r.error_number, r.error_message,
        r.observed_price, r.affected_rows, REPLACE(r.evidence_path, NCHAR(13), N'') AS evidence_path
 INTO #Steps
@@ -64,7 +69,9 @@ IF (SELECT COUNT(*) FROM #Steps) <> 4 * @Rounds
         WHERE step_id IS NULL OR iteration NOT BETWEEN 1 AND @Rounds
             OR session_id IS NULL OR session_id <= 0
             OR login_name IS NULL OR login_name <> expected_login
-            OR started_at_utc IS NULL OR ended_at_utc IS NULL OR started_at_utc > ended_at_utc
+            OR ended_at_utc IS NULL OR started_at_utc > ended_at_utc
+            OR (started_at_utc IS NULL
+                AND (@AllowPilotBoundedStart = 0 OR step <> 'T4' OR start_is_missing = 0))
             OR command_tag IS NULL
             OR command_tag <> CONCAT('/* SEM11|', @Phase, '|', @RunId, '|', @Config, '|',
                 RIGHT(CONCAT('000', iteration), 3), '|', step, ' */')
@@ -72,8 +79,25 @@ IF (SELECT COUNT(*) FROM #Steps) <> 4 * @Rounds
     OR EXISTS (SELECT 1 FROM #Steps GROUP BY step_id HAVING COUNT(*) > 1)
     THROW 50002, N'Sổ chạy thiếu/trùng bước hoặc sai tag, SPID, tài khoản hay mốc UTC.', 1;
 
+UPDATE #Steps SET match_start_utc = started_at_utc;
+
+IF @AllowPilotBoundedStart = 1
+BEGIN
+    -- Dùng mốc sau T3 làm cận dưới. Giữ NULL trong cột giờ bắt đầu T4 gốc.
+    UPDATE t4
+    SET match_start_utc = t3.ended_at_utc
+    FROM #Steps AS t4
+    JOIN #Steps AS t3 ON t3.iteration = t4.iteration AND t3.step = 'T3'
+        AND t3.login_name = t4.login_name AND t3.session_id = t4.session_id
+    WHERE t4.step = 'T4' AND t4.start_is_missing = 1
+        AND t3.ended_at_utc < t4.ended_at_utc;
+
+    IF EXISTS (SELECT 1 FROM #Steps WHERE match_start_utc IS NULL)
+        THROW 50003, N'Cần mốc kết thúc T3 trước khi kết thúc T4, từ cùng login và SPID.', 1;
+END;
+
 DECLARE @StartUtc datetime2(7), @EndUtc datetime2(7);
-SELECT @StartUtc = MIN(started_at_utc), @EndUtc = MAX(ended_at_utc) FROM #Steps;
+SELECT @StartUtc = MIN(match_start_utc), @EndUtc = MAX(ended_at_utc) FROM #Steps;
 
 CREATE TABLE #RawAudit (
     row_id int IDENTITY PRIMARY KEY,
@@ -146,7 +170,7 @@ INTO #Windows
 FROM #Events AS e
 JOIN #Steps AS s ON s.session_id = e.session_id
     AND s.login_name = e.session_server_principal_name
-    AND e.event_time BETWEEN s.started_at_utc AND s.ended_at_utc;
+    AND e.event_time BETWEEN s.match_start_utc AND s.ended_at_utc;
 
 SELECT w.step_id, w.event_id, w.tag_priority
 INTO #Candidates
@@ -155,6 +179,10 @@ JOIN #Events AS e ON e.event_id = w.event_id
 JOIN #Steps AS s ON s.step_id = w.step_id
 WHERE s.expected_matches = 1 AND w.tag_priority > 0
     AND e.action_name = s.action_name
+    AND (s.start_is_missing = 0 OR w.tag_priority = 2 OR LTRIM(RTRIM(e.statement)) IN (
+        N'UPDATE dbo.SanPham SET Gia = 130000 WHERE MaSP = 1',
+        N'UPDATE dbo.SanPham SET Gia = 130000 WHERE MaSP = 1;'
+    ))
     AND e.server_principal_name = s.login_name AND e.database_principal_name = s.login_name;
 
 ;WITH Ranked AS (
@@ -206,7 +234,8 @@ SELECT @RunId AS run_id, @Config AS config, s.step,
        SUM(COALESCE(p.matched, 0)) AS matched_events,
        SUM(COALESCE(p.unmatched, 0)) AS unmatched_events,
        CONCAT('missing=', SUM(s.expected_matches - COALESCE(p.matched, 0)),
-              ' | permission_mismatch=', SUM(COALESCE(p.wrong_permission, 0))) AS notes
+              ' | permission_mismatch=', SUM(COALESCE(p.wrong_permission, 0)),
+              CASE WHEN MAX(s.start_is_missing) = 1 THEN ' | start_bound=previous_T3_end' END) AS notes
 FROM #Steps AS s LEFT JOIN EventCounts AS p ON p.step_id = s.step_id
 GROUP BY s.step ORDER BY s.step;
 
@@ -238,7 +267,10 @@ SELECT @RunId AS run_id, @Phase AS phase, @Config AS config, s.iteration, s.step
        e.event_time, e.session_id, e.session_server_principal_name, e.server_principal_name,
        e.database_principal_name, e.database_name, e.schema_name, e.object_name, e.action_id,
        e.action_name, e.succeeded, e.statement, e.file_name, e.audit_file_offset,
-       e.sequence_group_id, e.sequence_number, e.raw_rows
+       e.sequence_group_id, e.sequence_number, e.raw_rows,
+       s.match_start_utc,
+       CASE s.start_is_missing WHEN 0 THEN 'recorded_start'
+                               WHEN 1 THEN 'previous_T3_end' END AS match_start_source
 FROM DetailRows AS r
 LEFT JOIN #Steps AS s ON s.step_id = r.step_id
 LEFT JOIN #Events AS e ON e.event_id = r.event_id

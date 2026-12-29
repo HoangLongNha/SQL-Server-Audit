@@ -1,0 +1,16 @@
+VT4 TASK 4.3 — PILOT A HANDOVER
+
+Package contents:
+- audit/04_trace_T4.sql: read-only query for T2 and T4 records in the closed pilot-A file.
+- results/evidence/vt4/R01/pilot/A/run_log.csv: 17-column run log for R01 / pilot / A / iteration 001.
+- results/evidence/vt4/R01/pilot/A/pilot_A_observations.md: timestamps, SPIDs, client outcomes, offsets, duplicate/uncertain record notes and succeeded interpretation.
+
+IMPORTANT:
+1. The original pilot-A .sqlaudit file remains on the SQL Server host at:
+   C:\SQLAudit\R01\pilot\A\Audit_Update_45C55842-81FF-4A54-BDD2-E4F2DB88DFC8_0_134428177974160000.sqlaudit
+2. Audit A was stopped and read successfully. Copy the original .sqlaudit into a restricted evidence location before any cleanup or re-use of the pilot folder.
+3. Do not upload the raw .sqlaudit to the public GitHub repository. It includes host, login, database and statement metadata. Share through a restricted course/Notion location approved for the group.
+4. The available client transcript does not establish why there are two T2 and two T4 Audit records. Both records are preserved. Do not claim a confirmed number of submitted statements.
+5. T3's end timestamp and T4's post-error timestamp are follow-up markers, not exact command end timestamps.
+
+Suggested installation: extract the ZIP into D:\Downloads\SQL-Server-Audit and merge the audit and results folders. Do not overwrite the existing 01_audit_A.sql, 02_audit_B.sql or 03_disable_audit.sql files.
